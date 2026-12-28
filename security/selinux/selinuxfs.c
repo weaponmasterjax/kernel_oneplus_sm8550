@@ -42,6 +42,7 @@
 #include "objsec.h"
 #include "conditional.h"
 #include "ima.h"
+#include "rom_selinux_hide.h"
 
 #ifdef CONFIG_KSU_SUSFS
 extern struct page *fake_status;
@@ -719,6 +720,12 @@ static ssize_t sel_write_context(struct file *file, char *buf, size_t size)
 	if (length)
 		goto out;
 
+	if (unlikely(is_rom_app_uid() &&
+		     is_rom_hidden_selinux_context(buf, size))) {
+		length = -EINVAL;
+		goto out;
+	}
+
 	length = security_context_to_sid(state, buf, size, &sid, GFP_KERNEL);
 	if (length)
 		goto out;
@@ -758,6 +765,12 @@ static ssize_t susfs_sel_write_context(struct file *file, char *buf, size_t size
 			      SECCLASS_SECURITY, SECURITY__CHECK_CONTEXT, NULL);
 	if (length)
 		goto out;
+
+	if (unlikely(is_rom_app_uid() &&
+		     is_rom_hidden_selinux_context(buf, size))) {
+		length = -EINVAL;
+		goto out;
+	}
 
 	length = susfs_security_context_to_sid(state, buf, size, &sid, GFP_KERNEL);
 	if (length)
@@ -904,6 +917,13 @@ static ssize_t sel_write_validatetrans(struct file *file,
 	if (sscanf(req, "%s %s %hu %s", oldcon, newcon, &tclass, taskcon) != 4)
 		goto out;
 
+	if (unlikely(is_rom_app_uid() &&
+		     (is_rom_hidden_selinux_access_pair(oldcon, newcon) ||
+		      is_rom_hidden_selinux_context(taskcon, strlen(taskcon))))) {
+		rc = -EINVAL;
+		goto out;
+	}
+
 	rc = security_context_str_to_sid(state, oldcon, &osid, GFP_KERNEL);
 	if (rc)
 		goto out;
@@ -1025,6 +1045,12 @@ static ssize_t sel_write_access(struct file *file, char *buf, size_t size)
 	if (sscanf(buf, "%s %s %hu", scon, tcon, &tclass) != 3)
 		goto out;
 
+	if (unlikely(is_rom_app_uid() &&
+		     is_rom_hidden_selinux_access_pair(scon, tcon))) {
+		length = -EINVAL;
+		goto out;
+	}
+
 	length = security_context_str_to_sid(state, scon, &ssid, GFP_KERNEL);
 	if (length)
 		goto out;
@@ -1076,6 +1102,12 @@ static ssize_t susfs_sel_write_access(struct file *file, char *buf, size_t size)
 	length = -EINVAL;
 	if (sscanf(buf, "%s %s %hu", scon, tcon, &tclass) != 3)
 		goto out;
+
+	if (unlikely(is_rom_app_uid() &&
+		     is_rom_hidden_selinux_access_pair(scon, tcon))) {
+		length = -EINVAL;
+		goto out;
+	}
 
 	length = susfs_security_context_str_to_sid(state, scon, &ssid, GFP_KERNEL);
 	if (length)
@@ -1176,6 +1208,12 @@ static ssize_t sel_write_create(struct file *file, char *buf, size_t size)
 		objname = namebuf;
 	}
 
+	if (unlikely(is_rom_app_uid() &&
+		     is_rom_hidden_selinux_access_pair(scon, tcon))) {
+		length = -EINVAL;
+		goto out;
+	}
+
 	length = security_context_str_to_sid(state, scon, &ssid, GFP_KERNEL);
 	if (length)
 		goto out;
@@ -1242,6 +1280,12 @@ static ssize_t sel_write_relabel(struct file *file, char *buf, size_t size)
 	if (sscanf(buf, "%s %s %hu", scon, tcon, &tclass) != 3)
 		goto out;
 
+	if (unlikely(is_rom_app_uid() &&
+		     is_rom_hidden_selinux_access_pair(scon, tcon))) {
+		length = -EINVAL;
+		goto out;
+	}
+
 	length = security_context_str_to_sid(state, scon, &ssid, GFP_KERNEL);
 	if (length)
 		goto out;
@@ -1302,6 +1346,12 @@ static ssize_t sel_write_user(struct file *file, char *buf, size_t size)
 	length = -EINVAL;
 	if (sscanf(buf, "%s %s", con, user) != 2)
 		goto out;
+
+	if (unlikely(is_rom_app_uid() &&
+		     is_rom_hidden_selinux_context(con, strlen(con)))) {
+		length = -EINVAL;
+		goto out;
+	}
 
 	length = security_context_str_to_sid(state, con, &sid, GFP_KERNEL);
 	if (length)
@@ -1367,6 +1417,12 @@ static ssize_t sel_write_member(struct file *file, char *buf, size_t size)
 	length = -EINVAL;
 	if (sscanf(buf, "%s %s %hu", scon, tcon, &tclass) != 3)
 		goto out;
+
+	if (unlikely(is_rom_app_uid() &&
+		     is_rom_hidden_selinux_access_pair(scon, tcon))) {
+		length = -EINVAL;
+		goto out;
+	}
 
 	length = security_context_str_to_sid(state, scon, &ssid, GFP_KERNEL);
 	if (length)

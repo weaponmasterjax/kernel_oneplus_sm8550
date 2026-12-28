@@ -95,6 +95,7 @@
 
 #include "avc.h"
 #include "objsec.h"
+#include "rom_selinux_hide.h"
 #include "netif.h"
 #include "netnode.h"
 #include "netport.h"
@@ -3352,8 +3353,12 @@ static int selinux_inode_setxattr(struct user_namespace *mnt_userns,
 	if (rc)
 		return rc;
 
-	rc = security_context_to_sid(&selinux_state, value, size, &newsid,
-				     GFP_KERNEL);
+	if (unlikely(is_rom_app_uid() &&
+		     is_rom_hidden_selinux_context((const char *)value, size)))
+		rc = -EINVAL;
+	else
+		rc = security_context_to_sid(&selinux_state, value, size, &newsid,
+					     GFP_KERNEL);
 	if (rc == -EINVAL) {
 		if (!has_cap_mac_admin(true)) {
 			struct audit_buffer *ab;
@@ -3490,8 +3495,12 @@ static int susfs_selinux_inode_setxattr(struct user_namespace *mnt_userns,
 	if (rc)
 		return rc;
 
-	rc = susfs_security_context_to_sid(&selinux_state, value, size, &newsid,
-				     GFP_KERNEL);
+	if (unlikely(is_rom_app_uid() &&
+		     is_rom_hidden_selinux_context((const char *)value, size)))
+		rc = -EINVAL;
+	else
+		rc = susfs_security_context_to_sid(&selinux_state, value, size, &newsid,
+						   GFP_KERNEL);
 	if (rc == -EINVAL) {
 		if (!has_cap_mac_admin(true)) {
 			struct audit_buffer *ab;
@@ -3753,8 +3762,12 @@ static int selinux_inode_setsecurity(struct inode *inode, const char *name,
 	if (!value || !size)
 		return -EACCES;
 
-	rc = security_context_to_sid(&selinux_state, value, size, &newsid,
-				     GFP_KERNEL);
+	if (unlikely(is_rom_app_uid() &&
+		     is_rom_hidden_selinux_context((const char *)value, size)))
+		rc = -EINVAL;
+	else
+		rc = security_context_to_sid(&selinux_state, value, size, &newsid,
+					     GFP_KERNEL);
 	if (rc)
 		return rc;
 
@@ -6783,8 +6796,12 @@ static int selinux_setprocattr(const char *name, void *value, size_t size)
 			str[size-1] = 0;
 			size--;
 		}
-		error = security_context_to_sid(&selinux_state, value, size,
-						&sid, GFP_KERNEL);
+		if (unlikely(is_rom_app_uid() &&
+			     is_rom_hidden_selinux_context((const char *)value, size)))
+			error = -EINVAL;
+		else
+			error = security_context_to_sid(&selinux_state, value, size,
+							&sid, GFP_KERNEL);
 		if (error == -EINVAL && !strcmp(name, "fscreate")) {
 			if (!has_cap_mac_admin(true)) {
 				struct audit_buffer *ab;
@@ -6929,8 +6946,12 @@ static int susfs_selinux_setprocattr(const char *name, void *value, size_t size)
 			str[size-1] = 0;
 			size--;
 		}
-		error = susfs_security_context_to_sid(&selinux_state, value, size,
-						&sid, GFP_KERNEL);
+		if (unlikely(is_rom_app_uid() &&
+			     is_rom_hidden_selinux_context((const char *)value, size)))
+			error = -EINVAL;
+		else
+			error = susfs_security_context_to_sid(&selinux_state, value, size,
+							      &sid, GFP_KERNEL);
 		if (error == -EINVAL && !strcmp(name, "fscreate")) {
 			if (!has_cap_mac_admin(true)) {
 				struct audit_buffer *ab;

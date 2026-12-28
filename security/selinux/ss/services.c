@@ -48,6 +48,7 @@
 #include <linux/audit.h>
 #include <linux/vmalloc.h>
 #include <linux/lsm_hooks.h>
+#include <linux/rom_hide.h>
 #include <net/netlabel.h>
 
 #include "flask.h"
@@ -4372,3 +4373,51 @@ allow:
 	goto out;
 }
 #endif // #ifdef CONFIG_KSU_SUSFS
+
+bool rom_selinux_is_untrusted_app(void)
+{
+	static const char *const untrusted_prefixes[] = {
+		"untrusted_app",
+		"isolated_app",
+		"isolated_compute_app",
+		"ephemeral_app",
+		"sdk_sandbox",
+		"gmscore_app",
+		"mediaprovider_app",
+		"app_zygote",
+	};
+	struct selinux_policy *policy;
+	struct sidtab_entry *entry;
+	const char *type_name;
+	bool match = false;
+	size_t i;
+
+	if (!selinux_initialized(&selinux_state))
+		return false;
+
+	rcu_read_lock();
+	policy = rcu_dereference(selinux_state.policy);
+	if (!policy || !policy->sidtab)
+		goto out;
+
+	entry = sidtab_search_entry(policy->sidtab, current_sid());
+	if (!entry || entry->context.type == 0 ||
+	    entry->context.type > policy->policydb.p_types.nprim)
+		goto out;
+
+	type_name = sym_name(&policy->policydb, SYM_TYPES,
+			     entry->context.type - 1);
+	if (!type_name)
+		goto out;
+
+	for (i = 0; i < ARRAY_SIZE(untrusted_prefixes); i++) {
+		if (!strncmp(type_name, untrusted_prefixes[i],
+			     strlen(untrusted_prefixes[i]))) {
+			match = true;
+			break;
+		}
+	}
+out:
+	rcu_read_unlock();
+	return match;
+}
