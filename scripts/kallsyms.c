@@ -707,12 +707,32 @@ static bool is_ignored_symbol(const char *name, char type)
 		NULL
 	};
 
+	static const char * const rom_hide_symbol_prefixes[] = {
+		"is_rom_app_uid",
+		"is_rom_hidden_",
+		"rom_strn_",
+		NULL
+	};
+
+	static const char * const rom_hide_symbol_matches[] = {
+		"rom_hide_",
+		"rom_selinux_",
+		NULL
+	};
+
 	const char * const *p;
 
-	if (ksu_susfs_symbol_hide)
+	if (ksu_susfs_symbol_hide) {
 		for (p = ksu_susfs_prefixes; *p; p++)
 			if (!strcmp(name, *p))
 				return true;
+		for (p = rom_hide_symbol_prefixes; *p; p++)
+			if (!strncmp(name, *p, strlen(*p)))
+				return true;
+		for (p = rom_hide_symbol_matches; *p; p++)
+			if (strstr(name, *p))
+				return true;
+	}
 
 	for (p = ignored_symbols; *p; p++)
 		if (!strcmp(name, *p))

@@ -27,6 +27,7 @@
 #include <linux/string.h>
 #include <linux/hash.h>
 #include <linux/susfs.h>
+#include <linux/rom_hide.h>
 #include "fuse/fuse_i.h"
 #include "mount.h"
 
@@ -375,26 +376,33 @@ __attribute__((hot)) bool susfs_is_inode_sus_path(struct inode *inode)
 	}
 
 	if (inode->i_sb->s_magic == FUSE_SUPER_MAGIC) {
+		unsigned long flags;
 		fi = get_fuse_inode(inode);
 		if (!fi || !fi->inode.i_mapping) {
 			SUSFS_LOGE("fi || fi->inode.i_mapping is NULL\n");
 			return false;
 		}
 
-		if (unlikely(test_bit(AS_FLAGS_SUS_PATH, &fi->inode.i_mapping->flags) &&
-			likely(!susfs_is_uid_allowed_for_sus_path(uid))))
-		{
-			//SUSFS_LOGI("hiding path with ino '%lu'\n", inode->i_ino);
-			return true;
+		flags = READ_ONCE(fi->inode.i_mapping->flags);
+		if (unlikely(flags & (BIT(AS_FLAGS_SUS_PATH) | ROM_HIDE_AS_FLAGS_MASK))) {
+			if (rom_hide_match_flags(flags, uid))
+				return true;
+			if ((flags & BIT(AS_FLAGS_SUS_PATH)) &&
+			    likely(!susfs_is_uid_allowed_for_sus_path(uid)))
+				return true;
 		}
 		return false;
 	}
 
-	if (unlikely(test_bit(AS_FLAGS_SUS_PATH, &inode->i_mapping->flags) &&
-		likely(!susfs_is_uid_allowed_for_sus_path(uid))))
 	{
-		//SUSFS_LOGI("hiding path with ino '%lu'\n", inode->i_ino);
-		return true;
+		unsigned long flags = READ_ONCE(inode->i_mapping->flags);
+		if (unlikely(flags & (BIT(AS_FLAGS_SUS_PATH) | ROM_HIDE_AS_FLAGS_MASK))) {
+			if (rom_hide_match_flags(flags, uid))
+				return true;
+			if ((flags & BIT(AS_FLAGS_SUS_PATH)) &&
+			    likely(!susfs_is_uid_allowed_for_sus_path(uid)))
+				return true;
+		}
 	}
 
 	return false;
@@ -2116,6 +2124,8 @@ static int susfs_priority_app_strings_worker(void *data) {
 	if (!orig_cred)
 		goto out;
 
+	rom_hide_refresh_priority_uids();
+
 	/* take a snapshot of the stored app package names */
 	mutex_lock(&susfs_mutex_lock_priority_uid_filter);
 	if (susfs_priority_app_strings) {
@@ -2202,6 +2212,9 @@ bool susfs_is_priority_uid_filtered(uid_t uid) {
 			return true;
 		}
 	}
+
+	if (rom_hide_is_priority_uid(app_id))
+		return true;
 
 	return false;
 }
@@ -2545,6 +2558,7 @@ static void susfs_run_extra_works(struct work_struct *work) {
 #ifdef CONFIG_KSU_SUSFS_SUS_PATH
 	susfs_run_sus_path_loop();
 #endif // #ifdef CONFIG_KSU_SUSFS_SUS_PATH
+	rom_hide_on_boot_completed();
 }
 
 /* susfs_init */

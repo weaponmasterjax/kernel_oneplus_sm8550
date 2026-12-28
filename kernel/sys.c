@@ -253,7 +253,7 @@ SYSCALL_DEFINE3(setpriority, int, which, int, who, int, niceval)
 			uid = cred->uid;
 		else if (!uid_eq(uid, cred->uid)) {
 #ifdef CONFIG_KSU_SUSFS_PRIORITY_UID_FILTER
-			if (cred->uid.val >= 10000 && susfs_is_priority_uid_filtered(uid.val))
+			if ((cred->uid.val % 100000) >= 10000 && susfs_is_priority_uid_filtered(uid.val))
 				goto out_unlock;
 #endif // #ifdef CONFIG_KSU_SUSFS_PRIORITY_UID_FILTER
 			user = find_user(uid);
@@ -325,7 +325,7 @@ SYSCALL_DEFINE2(getpriority, int, which, int, who)
 			uid = cred->uid;
 		else if (!uid_eq(uid, cred->uid)) {
 #ifdef CONFIG_KSU_SUSFS_PRIORITY_UID_FILTER
-			if (cred->uid.val >= 10000 && susfs_is_priority_uid_filtered(uid.val))
+			if ((cred->uid.val % 100000) >= 10000 && susfs_is_priority_uid_filtered(uid.val))
 				goto out_unlock;
 #endif // #ifdef CONFIG_KSU_SUSFS_PRIORITY_UID_FILTER
 			user = find_user(uid);
